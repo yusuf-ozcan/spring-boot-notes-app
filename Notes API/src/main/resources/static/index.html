@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modern Not Defteri</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { background-color: #ffeaf7; }
+        .note-card { transition: transform 0.2s; border: none; box-shadow: 0 4px 6px rgba(0,0,0,0.1); position: relative; }
+        .note-card:hover { transform: translateY(-5px); }
+        .navbar { background: #699db0 !important; box-shadow: 0 2px 4px rgba(239, 6, 169, 0.1); }
+        .category-badge { font-size: 0.7rem; padding: 2px 8px; border-radius: 10px; color: white; margin-bottom: 5px; display: inline-block; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-dark mb-4">
+    <div class="container">
+        <span class="navbar-brand mb-0 h1"><i class="fas fa-sticky-note me-2"></i>Notlarım</span>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="card mb-4 shadow-sm border-0">
+        <div class="card-body">
+            <h5 class="card-title mb-3">Yeni Not Oluştur</h5>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <input type="text" id="noteTitle" class="form-control" placeholder="Başlık">
+                </div>
+                <div class="col-md-5">
+                    <input type="text" id="noteContent" class="form-control" placeholder="Not içeriği...">
+                </div>
+                <div class="col-md-2">
+                    <select id="noteCategory" class="form-select">
+                        <option value="">Kategori Seç...</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button onclick="saveNote()" class="btn btn-primary w-100">
+                        <i class="fas fa-plus"></i> Ekle
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-4 shadow-sm border-0">
+        <div class="card-body">
+            <div class="input-group">
+                <span class="input-group-text bg-white border-end-0"><i class="fas fa-search text-muted"></i></span>
+                <input type="text" id="searchInput" class="form-control border-start-0" placeholder="Notlarda ara..." onkeyup="searchNotes()">
+            </div>
+        </div>
+    </div>
+
+    <div id="notesList" class="row"></div>
+</div>
+
+<div class="modal fade" id="editModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Notu Düzenle</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editNoteId">
+                <div class="mb-3">
+                    <label class="form-label">Başlık</label>
+                    <input type="text" id="editNoteTitle" class="form-control">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Kategori</label>
+                    <select id="editNoteCategory" class="form-select"></select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">İçerik</label>
+                    <textarea id="editNoteContent" class="form-control" rows="3"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">İptal</button>
+                <button type="button" onclick="updateNote()" class="btn btn-warning">Değişiklikleri Kaydet</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const apiUrl = '/api/notes';
+    const catUrl = '/api/categories';
+    let editModal;
+
+    document.addEventListener('DOMContentLoaded', () => {
+        editModal = new bootstrap.Modal(document.getElementById('editModal'));
+        fetchCategories(); // Sayfa açılınca kategorileri yükle
+        fetchNotes();
+    });
+
+    // 1. Kategorileri API'den çekip Select kutularına doldurur
+    function fetchCategories() {
+        fetch(catUrl)
+            .then(res => res.json())
+            .then(categories => {
+                const selects = [document.getElementById('noteCategory'), document.getElementById('editNoteCategory')];
+                selects.forEach(select => {
+                    select.innerHTML = '<option value="">Kategori Seç...</option>';
+                    categories.forEach(cat => {
+                        select.innerHTML += `<option value="${cat.id}">${cat.name}</option>`;
+                    });
+                });
+            });
+    }
+
+    function renderNotes(data) {
+        const list = document.getElementById('notesList');
+        list.innerHTML = '';
+        if (data.length === 0) {
+            list.innerHTML = '<div class="col-12 text-center text-muted"><p>Not bulunamadı.</p></div>';
+            return;
+        }
+        data.forEach(note => {
+            const date = note.createdAt ? new Date(note.createdAt).toLocaleString('tr-TR') : 'Tarih yok';
+            // Kategori varsa badge oluştur, yoksa boş bırak
+            const categoryBadge = note.category 
+                ? `<span class="category-badge" style="background-color: ${note.category.color}">${note.category.name}</span>`
+                : '';
+
+            list.innerHTML += `
+                <div class="col-md-4 mb-3">
+                    <div class="card note-card h-100">
+                        <div class="card-body">
+                            ${categoryBadge}<br>
+                            <h5 class="card-title text-primary">${note.title}</h5>
+                            <p class="card-text text-muted">${note.content}</p>
+                        </div>
+                        <div class="card-footer bg-white border-0 d-flex justify-content-between align-items-center">
+                            <small class="text-secondary" style="font-size: 0.75rem;">${date}</small>
+                            <div>
+                                <button onclick='openEditModal(${JSON.stringify(note)})' class="btn btn-outline-warning btn-sm me-1">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button onclick="deleteNote(${note.id})" class="btn btn-outline-danger btn-sm">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+        });
+    }
+
+    function fetchNotes() {
+        fetch(apiUrl).then(res => res.json()).then(data => renderNotes(data));
+    }
+
+    function searchNotes() {
+        const query = document.getElementById('searchInput').value;
+        const url = query.trim() === "" ? apiUrl : `${apiUrl}/search?query=${query}`;
+        fetch(url).then(res => res.json()).then(data => renderNotes(data));
+    }
+
+    function openEditModal(note) {
+        document.getElementById('editNoteId').value = note.id;
+        document.getElementById('editNoteTitle').value = note.title;
+        document.getElementById('editNoteContent').value = note.content;
+        document.getElementById('editNoteCategory').value = note.category ? note.category.id : "";
+        editModal.show();
+    }
+
+    function updateNote() {
+        const id = document.getElementById('editNoteId').value;
+        const title = document.getElementById('editNoteTitle').value;
+        const content = document.getElementById('editNoteContent').value;
+        const categoryId = document.getElementById('editNoteCategory').value;
+
+        fetch(`${apiUrl}/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, content, categoryId: categoryId || null })
+        }).then(res => {
+            if(res.ok) { editModal.hide(); fetchNotes(); }
+        });
+    }
+
+    function saveNote() {
+        const title = document.getElementById('noteTitle').value;
+        const content = document.getElementById('noteContent').value;
+        const categoryId = document.getElementById('noteCategory').value;
+
+        if(!title || !content) return alert("Lütfen alanları doldurun!");
+
+        fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, content, categoryId: categoryId || null })
+        }).then(() => {
+            document.getElementById('noteTitle').value = '';
+            document.getElementById('noteContent').value = '';
+            document.getElementById('noteCategory').value = '';
+            fetchNotes();
+        });
+    }
+
+    function deleteNote(id) {
+        if(confirm('Silmek istediğinize emin misiniz?')) {
+            fetch(apiUrl + '/' + id, { method: 'DELETE' }).then(() => fetchNotes());
+        }
+    }
+</script>
+</body>
+</html>
